@@ -289,7 +289,7 @@ const glowT=new T.CanvasTexture(glowC);
 function glow(col,size,x,y,z,par){const m=new T.Sprite(new T.SpriteMaterial({map:glowT,color:col,blending:T.AdditiveBlending,depthWrite:false,transparent:true}));m.scale.set(size,size,1);m.position.set(x,y,z);par.add(m);return m}
 function beam(col,len,rad,str){
  const geo=new T.ConeGeometry(rad,len,32,1,true);geo.translate(0,-len/2,0);geo.rotateX(-Math.PI/2);
- return new T.Mesh(new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,uniforms:{c:{value:new T.Color(col)},s:{value:str},l:{value:len}},
+ return new T.Mesh(geo,new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,uniforms:{c:{value:new T.Color(col)},s:{value:str},l:{value:len}},
  vertexShader:'varying vec3 n,e;varying float d;uniform float l;void main(){d=position.z/l;vec4 m=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;e=-m.xyz;gl_Position=projectionMatrix*m;}',
  fragmentShader:'uniform vec3 c;uniform float s;varying vec3 n,e;varying float d;void main(){float f=pow(abs(dot(normalize(n),normalize(e))),2.);gl_FragColor=vec4(c,s*f*pow(max(0.,1.-d),2.));}'}));
 }
