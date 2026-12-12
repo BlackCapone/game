@@ -34,13 +34,24 @@ body.cockpit #cockpitHud{display:flex}
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
 <script>
 const T=THREE,R=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+// Защита от геометрий без morphAttributes: Three.js r147 вызывает Object.keys(null)
+// внутри Mesh.updateMorphTargets(), из-за чего загрузка модели обрывает запуск сцены.
+const baseMeshMorphUpdate=T.Mesh.prototype.updateMorphTargets;
+T.Mesh.prototype.updateMorphTargets=function(){
+ const geometry=this.geometry;
+ if(geometry&&(geometry.morphAttributes===null||geometry.morphAttributes===undefined)){
+  console.warn('Escalade: восстановлен пустой geometry.morphAttributes',geometry.type,geometry.name);
+  geometry.morphAttributes={};
+ }
+ return baseMeshMorphUpdate.call(this);
+};
 function showFatalError(message){
  let panel=document.getElementById('fatalError');
  if(!panel){panel=document.createElement('div');panel.id='fatalError';panel.style.cssText='position:fixed;z-index:99;left:12px;right:12px;top:64px;padding:14px 16px;border:1px solid #ff6b6b88;border-radius:12px;background:#1a0808ed;color:#ffe4e4;font:13px/1.5 system-ui;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 10px 35px #000a';document.body.appendChild(panel)}
  panel.textContent='Ошибка запуска игры: '+message;
 }
-window.addEventListener('error',e=>showFatalError(e.message||'неизвестная ошибка'));
-window.addEventListener('unhandledrejection',e=>showFatalError(e.reason?.message||String(e.reason||'неизвестная ошибка')));
+window.addEventListener('error',e=>showFatalError([e.message||'неизвестная ошибка',e.filename?e.filename+':'+e.lineno+':'+e.colno:'',e.error?.stack||''].filter(Boolean).join('\n')));
+window.addEventListener('unhandledrejection',e=>showFatalError(e.reason?.stack||e.reason?.message||String(e.reason||'неизвестная ошибка')));
 const ren=new T.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,1.5));ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;document.body.appendChild(ren.domElement);
 const scene=new T.Scene();scene.background=new T.Color(0x030407);scene.fog=new T.Fog(0x030407,90,280);
 const cam=new T.PerspectiveCamera(42,1,.5,500);
