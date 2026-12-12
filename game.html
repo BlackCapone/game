@@ -41,7 +41,7 @@ for(let i=0;i<240;i++){
 const bv=document.createElement('canvas');bv.width=bv.height=1024;const bg=bv.getContext('2d');bg.fillStyle='#888';bg.fillRect(0,0,1024,1024);
 for(let i=0;i<14000;i++){const v=R(90,170)|0;bg.fillStyle=`rgba(${v},${v},${v},.5)`;bg.beginPath();bg.arc(R(0,1024),R(0,1024),R(1,5),0,7);bg.fill()}
 const tex=new T.CanvasTexture(cv),btex=new T.CanvasTexture(bv);tex.anisotropy=4;
-const ground=new T.Mesh(const ground=new T.Mesh(new T.PlaneGeometry(S,S),new T.MeshPhongMaterial({map:tex,bumpMap:btex,bumpScale:.12,shininess:18,specular:0x1c222c}));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const ground=new T.Mesh(new T.PlaneGeometry(S,S),new T.MeshPhongMaterial({map:tex,bumpMap:btex,bumpScale:.12,shininess:18,specular:0x1c222c}));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
 const px=(x,z)=>[(x/S+.5)*1024,(z/S+.5)*1024];
 const statics=[],W=241,C=.4,H=new Float32Array(W*W);
 function mound(x,z,r,h){
