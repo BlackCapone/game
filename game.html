@@ -34,6 +34,13 @@ body.cockpit #cockpitHud{display:flex}
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
 <script>
 const T=THREE,R=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function showFatalError(message){
+ let panel=document.getElementById('fatalError');
+ if(!panel){panel=document.createElement('div');panel.id='fatalError';panel.style.cssText='position:fixed;z-index:99;left:12px;right:12px;top:64px;padding:14px 16px;border:1px solid #ff6b6b88;border-radius:12px;background:#1a0808ed;color:#ffe4e4;font:13px/1.5 system-ui;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 10px 35px #000a';document.body.appendChild(panel)}
+ panel.textContent='Ошибка запуска игры: '+message;
+}
+window.addEventListener('error',e=>showFatalError(e.message||'неизвестная ошибка'));
+window.addEventListener('unhandledrejection',e=>showFatalError(e.reason?.message||String(e.reason||'неизвестная ошибка')));
 const ren=new T.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,1.5));ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;document.body.appendChild(ren.domElement);
 const scene=new T.Scene();scene.background=new T.Color(0x030407);scene.fog=new T.Fog(0x030407,90,280);
 const cam=new T.PerspectiveCamera(42,1,.5,500);
@@ -69,7 +76,8 @@ for(let i=0;i<14000;i++){const v=R(90,170)|0;bg.fillStyle=`rgba(${v},${v},${v},.
 const tex=new T.CanvasTexture(cv),btex=new T.CanvasTexture(bv);tex.anisotropy=4;
 const ground=new T.Mesh(new T.PlaneGeometry(S,S),new T.MeshPhongMaterial({map:tex,bumpMap:btex,bumpScale:.12,shininess:18,specular:0x1c222c}));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
 const px=(x,z)=>[(x/S+.5)*1024,(z/S+.5)*1024];
-const statics=[],C=.4,W=Math.round(S/C)+1,H=new Float32Array(W*W);
+// Оставляем сетку в пределах 16-bit индексов для совместимости с WebGL на слабых GPU.
+const statics=[],W=241,C=S/(W-1),H=new Float32Array(W*W);
 function mound(x,z,r,h){
  const wind=R(-.12,.12);
  for(let j=Math.max(0,(z-r*1.2+HALF)/C|0);j<Math.min(W,(z+r*1.2+HALF)/C+1);j++)
