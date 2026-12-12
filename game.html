@@ -34,6 +34,50 @@ body.cockpit #cockpitHud{display:flex}
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
 <script>
 const T=THREE,R=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+// Three.js r147 assumes boundingSphere is either a valid Sphere or exactly null.
+// A geometry with boundingSphere === undefined reaches Sphere.copy(undefined)
+// inside Frustum.intersectsObject() and crashes on every animation frame.
+function repairFrustumBounds(root, source) {
+ let repaired=0, uncullable=0;
+ root.traverse(obj=>{
+  if(!obj.isMesh&&!obj.isLine&&!obj.isPoints)return;
+  const geometry=obj.geometry;
+  if(!geometry||typeof geometry.computeBoundingSphere!=='function'){
+   obj.frustumCulled=false;
+   uncullable++;
+   return;
+  }
+  const sphere=geometry.boundingSphere;
+  const valid=sphere&&sphere.center&&
+   Number.isFinite(sphere.center.x)&&
+   Number.isFinite(sphere.center.y)&&
+   Number.isFinite(sphere.center.z)&&
+   typeof sphere.radius==='number'&&!Number.isNaN(sphere.radius);
+  if(valid)return;
+  const malformed=sphere!==null;
+  try{
+   geometry.boundingSphere=null;
+   geometry.computeBoundingSphere();
+   const fixed=geometry.boundingSphere;
+   if(!fixed||!fixed.center||
+      !Number.isFinite(fixed.center.x)||
+      !Number.isFinite(fixed.center.y)||
+      !Number.isFinite(fixed.center.z)||
+      typeof fixed.radius!=='number'||Number.isNaN(fixed.radius)){
+    throw new Error('computeBoundingSphere() returned invalid bounds');
+   }
+   if(malformed)repaired++;
+  }catch(error){
+   // Keep the object visible; the renderer will skip Frustum.intersectsObject().
+   obj.frustumCulled=false;
+   uncullable++;
+   console.warn('[Three bounds] '+source+': fallback without frustum culling for',obj.name||obj.type,error);
+  }
+ });
+ if(repaired)console.warn('[Three bounds] '+source+': repaired '+repaired+' invalid bounding sphere(s).');
+ if(uncullable)console.warn('[Three bounds] '+source+': frustum culling disabled for '+uncullable+' object(s).');
+}
+
 // Защита от геометрий без morphAttributes: Three.js r147 вызывает Object.keys(null)
 // внутри Mesh.updateMorphTargets(), из-за чего загрузка модели обрывает запуск сцены.
 const baseMeshMorphUpdate=T.Mesh.prototype.updateMorphTargets;
@@ -269,6 +313,7 @@ gltfLoader.load('https://raw.githubusercontent.com/BlackCapone/game/main/escalad
    }
   }
  });
+ repairFrustumBounds(factory,'Escalade GLB');
  const wheelNodes=[
   ['wheel_rf_dummy','wheel_rf',true],['wheel_lf_dummy','wheel_lf',true],
   ['wheel_rb_dummy','wheel_rb',false],['wheel_lb_dummy','wheel_lb',false]
@@ -434,5 +479,7 @@ set(au.a.playbackRate,rpm/1000);set(au.b.playbackRate,rpm/3200);set(au.lo.gain,l
 set(au.wh.frequency,rpm/60*9.5);set(au.wg.gain,thr*.022*rpm/6000);set(au.kg.gain,Math.min(.22,slip*.5)*Math.min(1,sp/4)+Math.min(.5,snowSum*.12));set(au.hg.gain,K.KeyH?.24:0);
 if(crash&&cool<0){au.hit(crash);cool=.15}}
 crash=0;ren.render(scene,cam)}
+// Prepare static-scene bounds before the first renderer pass.
+repairFrustumBounds(scene,'initial scene');
 requestAnimationFrame(loop);
 </script></body></html>
