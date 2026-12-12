@@ -38,13 +38,25 @@ const T=THREE,R=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>Math.max(a,Math.min(
 // A geometry with boundingSphere === undefined reaches Sphere.copy(undefined)
 // inside Frustum.intersectsObject() and crashes on every animation frame.
 function repairFrustumBounds(root, source) {
- let repaired=0, uncullable=0;
+ let repaired=0, hidden=0, fallback=0;
  root.traverse(obj=>{
   if(!obj.isMesh&&!obj.isLine&&!obj.isPoints)return;
   const geometry=obj.geometry;
-  if(!geometry||typeof geometry.computeBoundingSphere!=='function'){
-   obj.frustumCulled=false;
-   uncullable++;
+  const position=geometry?.attributes?.position;
+  // A renderable BufferGeometry must expose a position attribute. Never pass
+  // malformed geometry to WebGLRenderer.renderBufferDirect().
+  if(!geometry||!geometry.attributes||!position||!Number.isFinite(position.count)||position.count<1){
+   obj.visible=false;
+   hidden++;
+   console.error('[Three geometry] '+source+': hidden invalid render geometry', {
+    name:obj.name||'(unnamed)',type:obj.type,uuid:obj.uuid,
+    geometryType:geometry?.type,attributes:Object.keys(geometry?.attributes||{})
+   });
+   return;
+  }
+  if(typeof geometry.computeBoundingSphere!=='function'){
+   geometry.boundingSphere=new T.Sphere(new T.Vector3(),Infinity);
+   fallback++;
    return;
   }
   const sphere=geometry.boundingSphere;
@@ -54,7 +66,6 @@ function repairFrustumBounds(root, source) {
    Number.isFinite(sphere.center.z)&&
    typeof sphere.radius==='number'&&!Number.isNaN(sphere.radius);
   if(valid)return;
-  const malformed=sphere!==null;
   try{
    geometry.boundingSphere=null;
    geometry.computeBoundingSphere();
@@ -66,16 +77,18 @@ function repairFrustumBounds(root, source) {
       typeof fixed.radius!=='number'||Number.isNaN(fixed.radius)){
     throw new Error('computeBoundingSphere() returned invalid bounds');
    }
-   if(malformed)repaired++;
+   repaired++;
   }catch(error){
-   // Keep the object visible; the renderer will skip Frustum.intersectsObject().
-   obj.frustumCulled=false;
-   uncullable++;
-   console.warn('[Three bounds] '+source+': fallback without frustum culling for',obj.name||obj.type,error);
+   // Valid vertex data can still render. An infinite sphere keeps it visible
+   // without sending a broken sphere into Frustum.intersectsObject().
+   geometry.boundingSphere=new T.Sphere(new T.Vector3(),Infinity);
+   fallback++;
+   console.warn('[Three bounds] '+source+': using infinite culling sphere for',obj.name||obj.type,error);
   }
  });
  if(repaired)console.warn('[Three bounds] '+source+': repaired '+repaired+' invalid bounding sphere(s).');
- if(uncullable)console.warn('[Three bounds] '+source+': frustum culling disabled for '+uncullable+' object(s).');
+ if(hidden)console.error('[Three geometry] '+source+': hidden '+hidden+' object(s) with missing position data.');
+ if(fallback)console.warn('[Three bounds] '+source+': '+fallback+' object(s) use fallback bounding spheres.');
 }
 
 // Защита от геометрий без morphAttributes: Three.js r147 вызывает Object.keys(null)
@@ -97,6 +110,31 @@ function showFatalError(message){
 window.addEventListener('error',e=>showFatalError([e.message||'неизвестная ошибка',e.filename?e.filename+':'+e.lineno+':'+e.colno:'',e.error?.stack||''].filter(Boolean).join('\n')));
 window.addEventListener('unhandledrejection',e=>showFatalError(e.reason?.stack||e.reason?.message||String(e.reason||'неизвестная ошибка')));
 const ren=new T.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,1.5));ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;document.body.appendChild(ren.domElement);
+ // Isolate malformed draw calls so one broken imported mesh cannot abort the
+ // whole frame and hide every parked car, lamp post and the player's vehicle.
+ const baseRenderBufferDirect=ren.renderBufferDirect.bind(ren),reportedRenderObjects=new WeakSet();
+ ren.renderBufferDirect=function(camera,activeScene,geometry,material,object,group){
+  const attrs=geometry?.attributes,position=attrs?.position;
+  if(!geometry||!attrs||!position||!Number.isFinite(position.count)||position.count<1){
+   if(object)object.visible=false;
+   if(object&&!reportedRenderObjects.has(object)){
+    reportedRenderObjects.add(object);
+    console.error('[Three draw skipped] missing geometry position attribute',{
+     name:object.name||'(unnamed)',type:object.type,uuid:object.uuid,
+     geometryType:geometry?.type,attributes:Object.keys(attrs||{})
+    });
+   }
+   return;
+  }
+  try{return baseRenderBufferDirect(camera,activeScene,geometry,material,object,group)}
+  catch(error){
+   if(object)object.visible=false;
+   if(object&&!reportedRenderObjects.has(object)){
+    reportedRenderObjects.add(object);
+    console.error('[Three draw skipped] '+(object.name||object.type),error);
+   }
+  }
+ };
 const scene=new T.Scene();scene.background=new T.Color(0x030407);scene.fog=new T.Fog(0x030407,90,280);
 const cam=new T.PerspectiveCamera(42,1,.5,500);
 let cameraMode='rear';
